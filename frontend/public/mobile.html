@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EdgeCloud – Mobile Sensor Connect</title>
+  <style>
+    :root {
+      --bg: #FAF6F0; --panel: #fff; --border: #E8DFD4;
+      --text: #3D2C1F; --muted: #8B7B6B;
+      --accent: #8B5E3C; --accent2: #A9754A; --accent3: #C4956A;
+      --green: #6B8E5A; --red: #c0392b; --orange: #e67e22;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; padding: 0 0 40px; }
+    header { background: var(--panel); border-bottom: 1px solid var(--border); padding: 14px 20px; display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 10; }
+    header svg { width: 28px; height: 28px; flex-shrink: 0; }
+    header h1 { font-size: 16px; font-weight: 800; color: var(--accent); }
+    header small { font-size: 11px; color: var(--muted); display: block; }
+    main { max-width: 480px; margin: 0 auto; padding: 20px 16px; display: flex; flex-direction: column; gap: 16px; }
+
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .card h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 12px; }
+
+    /* HTTPS warning banner */
+    .banner { border-radius: 12px; padding: 12px 14px; font-size: 12px; line-height: 1.6; display: flex; gap: 10px; align-items: flex-start; }
+    .banner-warn { background: #fff8f0; border: 1px solid #f0b37e; color: #8B5E3C; }
+    .banner-ok   { background: #f0fff4; border: 1px solid #a8d5a2; color: #3a6b31; }
+    .banner-err  { background: #fff0f0; border: 1px solid #f5a0a0; color: #8b2222; }
+    .banner-icon { font-size: 18px; line-height: 1; flex-shrink: 0; }
+
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; margin-top: 10px; }
+    input[type=text] { width: 100%; padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 14px; color: var(--text); background: var(--bg); outline: none; }
+    input[type=text]:focus { border-color: var(--accent); }
+
+    .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 13px; border-radius: 12px; border: none; font-size: 14px; font-weight: 700; cursor: pointer; transition: all .2s; margin-top: 12px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:active { background: var(--accent2); }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-danger  { background: var(--red); color: #fff; }
+    .btn-outline { background: var(--bg); color: var(--accent); border: 1.5px solid var(--border); }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+    .status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .pill-connected    { background: rgba(107,142,90,.12); color: var(--green);   border: 1px solid rgba(107,142,90,.3); }
+    .pill-disconnected { background: rgba(176,160,144,.12); color: var(--muted);   border: 1px solid var(--border); }
+    .pill-idle         { background: rgba(196,149,106,.12); color: var(--accent3); border: 1px solid rgba(196,149,106,.3); }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+    .dot.pulse { animation: ping .9s cubic-bezier(0,0,.2,1) infinite; }
+    @keyframes ping { 75%,100%{ transform: scale(2); opacity: 0; } }
+
+    .sensor-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+    .sensor-val { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 8px; text-align: center; }
+    .sensor-val .axis { font-size: 10px; color: var(--muted); font-weight: 600; }
+    .sensor-val .num  { font-size: 15px; font-weight: 800; color: var(--accent); font-family: monospace; margin-top: 2px; }
+
+    .log-box { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; max-height: 200px; overflow-y: auto; font-size: 11px; font-family: monospace; color: var(--muted); margin-top: 8px; }
+    .log-box p { margin: 1px 0; }
+    .log-ok   { color: var(--green); }
+    .log-err  { color: var(--red); }
+    .log-info { color: var(--accent2); }
+    .log-warn { color: var(--orange); }
+
+    .badge { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; }
+    .badge-blue   { background: rgba(139,94,60,.1);  color: var(--accent); }
+    .badge-green  { background: rgba(107,142,90,.12); color: var(--green); }
+    .badge-orange { background: rgba(230,126,34,.12); color: var(--orange); }
+    .badge-red    { background: rgba(192,57,43,.1);   color: var(--red); }
+
+    /* GPS section */
+    .gps-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+    .gps-row:last-child { border: none; }
+    .gps-label { color: var(--muted); font-size: 11px; }
+    .gps-val   { font-weight: 700; font-family: monospace; }
+    .gps-state { font-size: 11px; margin-top: 4px; padding: 4px 8px; border-radius: 6px; display: inline-block; }
+    .gps-state-idle      { background: var(--bg);            color: var(--muted);   border: 1px solid var(--border); }
+    .gps-state-waiting   { background: #fff8e1;              color: #9a7000;        border: 1px solid #ffe082; }
+    .gps-state-active    { background: rgba(107,142,90,.12); color: var(--green);   border: 1px solid rgba(107,142,90,.3); }
+    .gps-state-denied    { background: rgba(192,57,43,.08);  color: var(--red);     border: 1px solid rgba(192,57,43,.25); }
+    .gps-state-error     { background: rgba(230,126,34,.08); color: var(--orange);  border: 1px solid rgba(230,126,34,.25); }
+    .gps-state-insecure  { background: rgba(192,57,43,.08);  color: var(--red);     border: 1px solid rgba(192,57,43,.25); }
+
+    .tasks-sent  { font-size: 36px; font-weight: 900; color: var(--accent); text-align: center; margin: 4px 0; }
+    .tasks-label { font-size: 11px; color: var(--muted); text-align: center; }
+
+    footer { text-align: center; font-size: 11px; color: var(--muted); padding: 24px 20px 0; }
+    footer code { font-size: 11px; background: var(--border); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <svg viewBox="0 0 24 24" fill="none" stroke="#8B5E3C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+    <line x1="12" y1="18" x2="12.01" y2="18"></line>
+  </svg>
+  <div>
+    <h1>EdgeCloud Sensor Connect</h1>
+    <small id="hdr-protocol">IoT Device Registration &amp; Data Collection</small>
+  </div>
+</header>
+
+<main>
+
+  <!-- HTTPS / origin banner -->
+  <div id="banner-https"></div>
+
+  <!-- ① Registration -->
+  <div class="card">
+    <h2>1 · Device Registration</h2>
+
+    <label for="inp-name">Your Name / Label</label>
+    <input type="text" id="inp-name" placeholder="e.g. My Android" maxlength="40" />
+
+    <label for="inp-id">Device ID <span style="color:#B0A090;font-weight:400">(auto-generated, editable)</span></label>
+    <input type="text" id="inp-id" placeholder="e.g. phone_A" maxlength="40" />
+
+    <label for="inp-model">Device Model <span style="color:#B0A090;font-weight:400">(auto-detected)</span></label>
+    <input type="text" id="inp-model" placeholder="e.g. Samsung Galaxy S22" maxlength="60" />
+
+    <div style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <span id="conn-status" class="status-pill pill-disconnected"><span class="dot"></span>Disconnected</span>
+      <button class="btn btn-primary" id="btn-register" onclick="doRegister()" style="width:auto;padding:10px 20px;margin:0">
+        Connect
+      </button>
+    </div>
+
+    <div id="device-info" style="display:none;margin-top:12px;padding:10px 12px;background:var(--bg);border-radius:10px;border:1px solid var(--border);font-size:12px;color:var(--muted)">
+      Connected as <strong id="info-id"></strong> · Tasks sent: <strong id="info-tasks">0</strong>
+    </div>
+    <div style="margin-top:8px;font-size:11px;color:var(--muted)">
+      API: <code id="ui-api-base" style="font-size:11px;background:var(--border);padding:1px 5px;border-radius:4px;word-break:break-all"></code>
+    </div>
+  </div>
+
+  <!-- ② Sensor Controls -->
+  <div class="card">
+    <h2>2 · Sensor Data Collection</h2>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px">
+      <button class="btn btn-success" id="btn-start" onclick="startSensors()" disabled>▶ Start Collecting</button>
+      <button class="btn btn-danger"  id="btn-stop"  onclick="stopSensors()"  disabled>■ Stop</button>
+    </div>
+
+    <!-- Accelerometer -->
+    <div style="margin-top:16px">
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">
+        Accelerometer
+        <span id="accel-badge" class="badge badge-green" style="display:none">● Active</span>
+        <span id="accel-na"    style="font-size:11px;color:#B0A090"></span>
+      </div>
+      <div class="sensor-grid">
+        <div class="sensor-val"><div class="axis">X</div><div class="num" id="ax">—</div></div>
+        <div class="sensor-val"><div class="axis">Y</div><div class="num" id="ay">—</div></div>
+        <div class="sensor-val"><div class="axis">Z</div><div class="num" id="az">—</div></div>
+      </div>
+    </div>
+
+    <!-- Gyroscope -->
+    <div style="margin-top:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">
+        Gyroscope
+        <span id="gyro-badge" class="badge badge-green" style="display:none">● Active</span>
+        <span id="gyro-na"    style="font-size:11px;color:#B0A090"></span>
+      </div>
+      <div class="sensor-grid">
+        <div class="sensor-val"><div class="axis">α</div><div class="num" id="ga">—</div></div>
+        <div class="sensor-val"><div class="axis">β</div><div class="num" id="gb">—</div></div>
+        <div class="sensor-val"><div class="axis">γ</div><div class="num" id="gg">—</div></div>
+      </div>
+    </div>
+
+    <!-- GPS -->
+    <div style="margin-top:16px">
+      <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;display:flex;align-items:center;gap:8px">
+        GPS / Location
+        <span id="gps-badge" class="badge badge-green" style="display:none">● Active</span>
+      </div>
+
+      <!-- State label replaces the old inline text -->
+      <div id="gps-state" class="gps-state gps-state-idle">Waiting for secure origin…</div>
+
+      <button class="btn btn-outline" id="btn-gps" onclick="requestGPS()" style="margin-top:10px;padding:9px" disabled>
+        📍 Request GPS Permission
+      </button>
+
+      <!-- Real coordinates — only shown after a successful fix -->
+      <div id="gps-data" style="margin-top:10px;display:none;border:1px solid var(--border);border-radius:10px;padding:4px 12px">
+        <div class="gps-row"><span class="gps-label">Latitude</span> <span class="gps-val" id="gps-lat">—</span></div>
+        <div class="gps-row"><span class="gps-label">Longitude</span><span class="gps-val" id="gps-lon">—</span></div>
+        <div class="gps-row"><span class="gps-label">Accuracy</span> <span class="gps-val" id="gps-acc">—</span></div>
+        <div class="gps-row"><span class="gps-label">Altitude</span> <span class="gps-val" id="gps-alt">—</span></div>
+        <div class="gps-row"><span class="gps-label">Speed</span>    <span class="gps-val" id="gps-spd">—</span></div>
+        <div class="gps-row"><span class="gps-label">Updated</span>  <span class="gps-val" id="gps-ts" style="font-size:10px">—</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ Task Stats -->
+  <div class="card">
+    <h2>3 · IoT Tasks Sent</h2>
+    <div class="tasks-sent" id="ui-tasks">0</div>
+    <div class="tasks-label">Tasks submitted to backend this session</div>
+    <button class="btn btn-outline" onclick="manualSend()" id="btn-manual" disabled style="margin-top:12px;padding:10px">
+      Send Manual Task Now
+    </button>
+  </div>
+
+  <!-- ④ Activity Log -->
+  <div class="card">
+    <h2>4 · Activity Log</h2>
+    <div class="log-box" id="log"></div>
+  </div>
+
+  <!-- Disconnect -->
+  <button class="btn btn-outline" id="btn-disconnect" onclick="doDisconnect()" disabled style="border-color:var(--red);color:var(--red)">
+    Disconnect Phone
+  </button>
+
+</main>
+<footer>
+  EdgeCloud-NSGA2 Platform · Mobile Sensor Client<br>
+  For GPS: use <code>https://&lt;LAN-IP&gt;:8443/mobile</code>
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// API BASE URL DETECTION
+//
+// Rules (in priority order):
+//  1. Vite dev server on :3000  → http://  host :8080/api
+//  2. HTTPS on :8443            → https:// host :8443/api   (GPS works ✓)
+//  3. HTTP on :8080             → http://  host :8080/api   (GPS blocked ✗)
+// ═══════════════════════════════════════════════════════════════════
+(function detectApiBase() {
+  const loc = window.location;
+  if (loc.port === '3000') {
+    // Vite dev proxy
+    window.API_BASE = 'http://' + loc.hostname + ':8080/api';
+  } else if (loc.protocol === 'https:') {
+    // Served over HTTPS (port 8443) — same origin
+    window.API_BASE = loc.origin + '/api';
+  } else {
+    // Plain HTTP fallback (port 8080) — GPS will be blocked by browser
+    window.API_BASE = loc.origin + '/api';
+  }
+  document.getElementById('ui-api-base').textContent = window.API_BASE;
+  document.getElementById('hdr-protocol').textContent =
+    loc.protocol === 'https:' ? '🔒 Secure Connection — GPS Available' : 'IoT Device Registration & Data Collection';
+})();
+
+// ═══════════════════════════════════════════════════════════════════
+// HTTPS / GPS AVAILABILITY BANNER
+// ═══════════════════════════════════════════════════════════════════
+(function renderBanner() {
+  const isSecure = window.location.protocol === 'https:';
+  const isLocal  = ['localhost','127.0.0.1'].includes(window.location.hostname);
+  const banner   = document.getElementById('banner-https');
+
+  if (isSecure) {
+    banner.innerHTML =
+      '<div class="banner banner-ok"><span class="banner-icon">🔒</span>' +
+      '<div><strong>Secure origin — GPS fully enabled.</strong><br>' +
+      'navigator.geolocation is available. Tap "Request GPS Permission" after connecting.</div></div>';
+  } else if (isLocal) {
+    banner.innerHTML =
+      '<div class="banner banner-ok"><span class="banner-icon">🏠</span>' +
+      '<div><strong>localhost — GPS available.</strong><br>' +
+      'Browsers allow geolocation on localhost even without HTTPS.</div></div>';
+  } else {
+    banner.innerHTML =
+      '<div class="banner banner-warn"><span class="banner-icon">⚠️</span>' +
+      '<div><strong>GPS blocked — insecure HTTP origin.</strong><br>' +
+      'Browsers require HTTPS for geolocation on LAN IPs.<br>' +
+      'Open <strong>https://' + window.location.hostname + ':8443/mobile</strong> instead.<br>' +
+      'Accept the self-signed certificate warning once, then GPS will work.</div></div>';
+  }
+})();
+
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+let deviceId   = null;
+let deviceName = null;
+let connected  = false;
+let collecting = false;
+let tasksSent  = 0;
+let heartbeatTimer = null;
+let sendTimer  = null;
+let gpsWatchId = null;
+let gpsEnabled = false;
+let lastGPS    = null;
+let accelActive = false;
+let gyroActive  = false;
+
+// ═══════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════
+function uid() { return 'phone_' + Math.random().toString(36).slice(2,8).toUpperCase(); }
+function detectModel() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua))   return 'iPad';
+  const m = ua.match(/\(Linux.*?;\s*([^;)]+)\)/);
+  if (m) return m[1].trim();
+  // Android fallback
+  const a = ua.match(/Android\s[\d.]+;\s([^)]+)\)/);
+  return a ? a[1].trim() : navigator.platform || 'Unknown';
+}
+function fmt(n, d=2) { return n == null ? '—' : Number(n).toFixed(d); }
+function log(msg, cls='') {
+  const box = document.getElementById('log');
+  const p   = document.createElement('p');
+  p.className = cls;
+  p.textContent = new Date().toLocaleTimeString() + '  ' + msg;
+  box.appendChild(p);
+  box.scrollTop = box.scrollHeight;
+}
+function setStatus(s) {
+  const el = document.getElementById('conn-status');
+  el.className = 'status-pill pill-' + s;
+  const dot = '<span class="dot' + (s==='connected'?' pulse':'') + '"></span>';
+  el.innerHTML = dot + (s==='connected' ? 'Connected' : s==='idle' ? 'Idle' : 'Disconnected');
+}
+function setTaskCount(n) {
+  tasksSent = n;
+  document.getElementById('ui-tasks').textContent = n;
+  document.getElementById('info-tasks').textContent = n;
+}
+function setGpsState(state, msg) {
+  const el = document.getElementById('gps-state');
+  el.className = 'gps-state gps-state-' + state;
+  el.textContent = msg;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// ON LOAD
+// ═══════════════════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  document.getElementById('inp-id').value    = uid();
+  document.getElementById('inp-model').value = detectModel();
+
+  // Show initial GPS state based on protocol
+  const isSecure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+  if (!navigator.geolocation) {
+    setGpsState('error', 'GPS API not supported by this browser');
+  } else if (!isSecure) {
+    setGpsState('insecure', '🔒 HTTPS required — open https://' + location.hostname + ':8443/mobile');
+  } else {
+    setGpsState('idle', 'Connect your device first, then tap Request GPS Permission');
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════
+// REGISTRATION
+// ═══════════════════════════════════════════════════════════════════
+async function doRegister() {
+  const name  = document.getElementById('inp-name').value.trim() || document.getElementById('inp-id').value.trim();
+  const id    = document.getElementById('inp-id').value.trim();
+  const model = document.getElementById('inp-model').value.trim();
+
+  if (!id) { alert('Please enter a Device ID.'); return; }
+
+  document.getElementById('btn-register').disabled = true;
+  try {
+    const res = await fetch(window.API_BASE + '/devices/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: id, deviceName: name, deviceModel: model })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || 'Registration failed (' + res.status + ')');
+    }
+    const data = await res.json();
+    deviceId   = data.deviceId;
+    deviceName = data.deviceName || name;
+    connected  = true;
+
+    setStatus('connected');
+    document.getElementById('info-id').textContent = deviceId;
+    document.getElementById('device-info').style.display = 'block';
+    document.getElementById('btn-start').disabled      = false;
+    document.getElementById('btn-disconnect').disabled = false;
+    document.getElementById('btn-manual').disabled     = false;
+    document.getElementById('btn-register').textContent = 'Re-connect';
+    document.getElementById('btn-register').disabled   = false;
+
+    // Enable GPS button only on a secure origin
+    const isSecure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+    if (isSecure && navigator.geolocation) {
+      document.getElementById('btn-gps').disabled = false;
+      setGpsState('idle', 'Tap the button above to request GPS permission');
+    } else if (!isSecure) {
+      setGpsState('insecure', '🔒 Open https://' + location.hostname + ':8443/mobile for GPS');
+    } else {
+      setGpsState('error', 'GPS not supported by this browser');
+    }
+
+    setTaskCount(data.taskCount || 0);
+    log('Registered as ' + deviceId + ' (' + deviceName + ')', 'log-ok');
+    startHeartbeat();
+  } catch (e) {
+    log('Registration error: ' + e.message, 'log-err');
+    document.getElementById('btn-register').disabled = false;
+    setStatus('disconnected');
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HEARTBEAT
+// ═══════════════════════════════════════════════════════════════════
+function startHeartbeat() {
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
+  heartbeatTimer = setInterval(async () => {
+    if (!deviceId) return;
+    try {
+      await fetch(window.API_BASE + '/devices/' + deviceId + '/heartbeat', { method: 'POST' });
+    } catch (e) { log('Heartbeat failed: ' + e.message, 'log-err'); }
+  }, 30000);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SENSOR COLLECTION
+// ═══════════════════════════════════════════════════════════════════
+function startSensors() {
+  if (!connected) return;
+  collecting = true;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled  = false;
+  log('Sensor collection started', 'log-info');
+
+  // Accelerometer
+  if (typeof DeviceMotionEvent !== 'undefined') {
+    if (typeof DeviceMotionEvent.requestPermission === 'function') {
+      DeviceMotionEvent.requestPermission()
+        .then(s => s === 'granted' ? bindMotion() : (document.getElementById('accel-na').textContent = '(Permission denied)'))
+        .catch(() => { document.getElementById('accel-na').textContent = '(Permission error)'; });
+    } else { bindMotion(); }
+  } else { document.getElementById('accel-na').textContent = '(Not supported)'; }
+
+  // Gyroscope
+  if (typeof DeviceOrientationEvent !== 'undefined') {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission()
+        .then(s => s === 'granted' ? bindOrientation() : (document.getElementById('gyro-na').textContent = '(Permission denied)'))
+        .catch(() => { document.getElementById('gyro-na').textContent = '(Permission error)'; });
+    } else { bindOrientation(); }
+  } else { document.getElementById('gyro-na').textContent = '(Not supported)'; }
+
+  sendTimer = setInterval(autoSendTask, 10000);
+}
+
+function stopSensors() {
+  collecting = false;
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled  = true;
+  window.removeEventListener('devicemotion', onMotion);
+  window.removeEventListener('deviceorientation', onOrientation);
+  accelActive = false; gyroActive = false;
+  document.getElementById('accel-badge').style.display = 'none';
+  document.getElementById('gyro-badge').style.display  = 'none';
+  if (sendTimer)  { clearInterval(sendTimer);  sendTimer = null; }
+  if (gpsWatchId) { navigator.geolocation.clearWatch(gpsWatchId); gpsWatchId = null; gpsEnabled = false; }
+  log('Sensor collection stopped', 'log-info');
+}
+
+function bindMotion() {
+  accelActive = true;
+  document.getElementById('accel-badge').style.display = 'inline-flex';
+  window.addEventListener('devicemotion', onMotion);
+  log('Accelerometer active', 'log-ok');
+}
+function bindOrientation() {
+  gyroActive = true;
+  document.getElementById('gyro-badge').style.display = 'inline-flex';
+  window.addEventListener('deviceorientation', onOrientation);
+  log('Gyroscope active', 'log-ok');
+}
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity || e.acceleration;
+  if (!a) return;
+  document.getElementById('ax').textContent = fmt(a.x);
+  document.getElementById('ay').textContent = fmt(a.y);
+  document.getElementById('az').textContent = fmt(a.z);
+}
+function onOrientation(e) {
+  document.getElementById('ga').textContent = fmt(e.alpha);
+  document.getElementById('gb').textContent = fmt(e.beta);
+  document.getElementById('gg').textContent = fmt(e.gamma);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// GPS — real coordinates only, no faking
+// ═══════════════════════════════════════════════════════════════════
+function requestGPS() {
+  if (!navigator.geolocation) {
+    setGpsState('error', 'GPS not supported by this browser');
+    log('GPS: not supported', 'log-err');
+    return;
+  }
+  const isSecure = location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname);
+  if (!isSecure) {
+    setGpsState('insecure', '🔒 HTTPS required. Open https://' + location.hostname + ':8443/mobile');
+    log('GPS blocked: insecure HTTP origin', 'log-err');
+    return;
+  }
+
+  document.getElementById('btn-gps').disabled = true;
+  setGpsState('waiting', '⏳ Requesting location permission…');
+  log('GPS: requesting permission…', 'log-info');
+
+  const options = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 };
+
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      onGPS(pos);
+      // Start a continuous watch for live updates
+      if (!gpsWatchId) {
+        gpsWatchId = navigator.geolocation.watchPosition(onGPS, onGPSError, options);
+      }
+    },
+    onGPSError,
+    options
+  );
+}
+
+function onGPS(pos) {
+  gpsEnabled = true;
+  lastGPS    = pos.coords;
+
+  document.getElementById('gps-badge').style.display = 'inline-flex';
+  document.getElementById('gps-data').style.display  = 'block';
+  document.getElementById('gps-lat').textContent = fmt(pos.coords.latitude,  6) + '°';
+  document.getElementById('gps-lon').textContent = fmt(pos.coords.longitude, 6) + '°';
+  document.getElementById('gps-acc').textContent = fmt(pos.coords.accuracy,  1) + ' m';
+  document.getElementById('gps-alt').textContent = pos.coords.altitude != null
+    ? fmt(pos.coords.altitude, 1) + ' m' : '—';
+  document.getElementById('gps-spd').textContent = pos.coords.speed != null
+    ? fmt(pos.coords.speed * 3.6, 1) + ' km/h' : '—';
+  document.getElementById('gps-ts').textContent = new Date(pos.timestamp).toLocaleTimeString();
+
+  setGpsState('active', '✅ GPS fix — accuracy ' + fmt(pos.coords.accuracy, 0) + ' m');
+  log('GPS fix: ' + fmt(pos.coords.latitude,5) + ', ' + fmt(pos.coords.longitude,5)
+      + '  ±' + fmt(pos.coords.accuracy,0) + 'm', 'log-ok');
+}
+
+function onGPSError(err) {
+  gpsEnabled = false;
+  document.getElementById('btn-gps').disabled = false;
+
+  let msg, state;
+  switch (err.code) {
+    case 1: // PERMISSION_DENIED
+      msg   = '❌ Permission denied — please allow location in your browser settings';
+      state = 'denied';
+      break;
+    case 2: // POSITION_UNAVAILABLE
+      msg   = '📡 Position unavailable — no GPS signal (try outdoors)';
+      state = 'error';
+      break;
+    case 3: // TIMEOUT
+      msg   = '⏱ GPS timed out — try again or move to a better location';
+      state = 'error';
+      break;
+    default:
+      msg   = 'GPS error: ' + err.message;
+      state = 'error';
+  }
+  setGpsState(state, msg);
+  log('GPS error [code ' + err.code + ']: ' + err.message, 'log-err');
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// SEND TASK TO BACKEND
+// ═══════════════════════════════════════════════════════════════════
+async function sendTask(sensorType) {
+  if (!deviceId) return;
+  const sizeBytes = sensorType === 'camera' ? 240000 : sensorType === 'gps' ? 256 : 96;
+  const payload = {
+    deviceId:  deviceId,
+    sensor:    sensorType,
+    timestamp: new Date().toISOString(),
+    sizeBytes: sizeBytes
+  };
+  if (gpsEnabled && lastGPS) {
+    payload.latitude  = lastGPS.latitude;
+    payload.longitude = lastGPS.longitude;
+    payload.accuracy  = lastGPS.accuracy;
+  }
+  try {
+    const res = await fetch(window.API_BASE + '/tasks/live-capture', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    setTaskCount(tasksSent + 1);
+    log('Task sent [' + sensorType + '] #' + tasksSent, 'log-ok');
+  } catch (e) {
+    log('Task send error: ' + e.message, 'log-err');
+  }
+}
+
+function autoSendTask() {
+  if (!collecting || !deviceId) return;
+  let sensor = 'accelerometer';
+  if (gyroActive)  sensor = 'gyroscope';
+  if (accelActive) sensor = 'accelerometer';
+  if (gpsEnabled)  sensor = 'gps';
+  sendTask(sensor);
+}
+
+function manualSend() {
+  if (!deviceId) return;
+  let sensor = 'accelerometer';
+  if (gyroActive)  sensor = 'gyroscope';
+  if (gpsEnabled)  sensor = 'gps';
+  sendTask(sensor);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// DISCONNECT
+// ═══════════════════════════════════════════════════════════════════
+async function doDisconnect() {
+  if (!deviceId) return;
+  stopSensors();
+  if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+  try {
+    await fetch(window.API_BASE + '/devices/' + deviceId + '/disconnect', { method: 'POST' });
+    log('Disconnected from backend', 'log-info');
+  } catch(e) {}
+  connected = false; deviceId = null;
+  setStatus('disconnected');
+  document.getElementById('device-info').style.display = 'none';
+  document.getElementById('btn-start').disabled      = true;
+  document.getElementById('btn-stop').disabled       = true;
+  document.getElementById('btn-gps').disabled        = true;
+  document.getElementById('btn-disconnect').disabled = true;
+  document.getElementById('btn-manual').disabled     = true;
+  document.getElementById('btn-register').textContent = 'Connect';
+  setGpsState('idle', 'Connect your device first');
+}
+
+window.addEventListener('beforeunload', () => {
+  if (connected && deviceId) {
+    navigator.sendBeacon(window.API_BASE + '/devices/' + deviceId + '/disconnect');
+  }
+});
+</script>
+</body>
+</html>
