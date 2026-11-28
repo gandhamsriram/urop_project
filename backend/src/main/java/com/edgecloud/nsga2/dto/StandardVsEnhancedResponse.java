@@ -27,4 +27,26 @@ public class StandardVsEnhancedResponse {
     private int taskCount;
     private int serverCount;
     private String scenario;
+    private long workloadVersion;
+    private long serverVersion;
+
+    public StandardVsEnhancedResponse(AlgorithmMetricDTO standard, AlgorithmMetricDTO enhanced,
+                                      EnhancedDiagnosticsDTO diagnostics, List<ChromosomeDTO> standardFront,
+                                      List<ChromosomeDTO> enhancedFront, double standardHypervolume,
+                                      double enhancedHypervolume, double standardIGD, double enhancedIGD,
+                                      long totalBenchmarkTimeMs, int taskCount, int serverCount, String scenario) {
+        this.standard = standard;
+        this.enhanced = enhanced;
+        this.diagnostics = diagnostics;
+        this.standardFront = standardFront;
+        this.enhancedFront = enhancedFront;
+        this.standardHypervolume = standardHypervolume;
+        this.enhancedHypervolume = enhancedHypervolume;
+        this.standardIGD = standardIGD;
+        this.enhancedIGD = enhancedIGD;
+        this.totalBenchmarkTimeMs = totalBenchmarkTimeMs;
+        this.taskCount = taskCount;
+        this.serverCount = serverCount;
+        this.scenario = scenario;
+    }
 }

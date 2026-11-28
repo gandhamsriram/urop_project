@@ -1,31 +1,53 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Play, Sliders, CheckCircle2, Clock, Zap, DollarSign, Cpu, Activity } from 'lucide-react';
-import { runScheduler } from '../api/client';
+import { runScheduler, getTasks, getEdgeServers, getCloudServers } from '../api/client';
+import usePersistedState from '../hooks/usePersistedState';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function SchedulerView({ setActiveTab }) {
-  const [algorithm, setAlgorithm] = useState('NSGA_II');
-  const [popSize, setPopSize] = useState(100);
-  const [generations, setGenerations] = useState(150);
-  const [crossoverRate, setCrossoverRate] = useState(0.85);
-  const [mutationRate, setMutationRate] = useState(0.05);
+  const { tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata, notifySchedulerResultsChanged } = useDataSync();
+  const [envInfo, setEnvInfo] = useState({ taskCount: 0, edgeCount: 0, cloudCount: 0, totalEdgeCpu: 0 });
+  const envSeqRef = useRef(0);
 
-  const [weightLatency, setWeightLatency] = useState(0.4);
-  const [weightEnergy, setWeightEnergy] = useState(0.3);
-  const [weightCost, setWeightCost] = useState(0.3);
+  useEffect(() => {
+    const seq = ++envSeqRef.current;
+    Promise.allSettled([getTasks(), getEdgeServers(), getCloudServers()]).then(([tRes, eRes, cRes]) => {
+      if (seq !== envSeqRef.current) return;
+      const tasks = tRes.status === 'fulfilled' ? tRes.value.data : [];
+      const edges = eRes.status === 'fulfilled' ? eRes.value.data : [];
+      const clouds = cRes.status === 'fulfilled' ? cRes.value.data : [];
+      const totalEdgeCpu = edges.reduce((sum, s) => sum + (s.cpu || 0), 0);
+      setEnvInfo({
+        taskCount: workloadMetadata ? workloadMetadata.taskCount : tasks.length,
+        edgeCount: workloadMetadata ? workloadMetadata.edgeCount : edges.length,
+        cloudCount: workloadMetadata ? workloadMetadata.cloudCount : clouds.length,
+        totalEdgeCpu: Number(totalEdgeCpu.toFixed(1)),
+      });
+    });
+  }, [tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata]);
+  const [algorithm, setAlgorithm] = usePersistedState('sched_algorithm', 'NSGA_II');
+  const [popSize, setPopSize] = usePersistedState('sched_popSize', 100);
+  const [generations, setGenerations] = usePersistedState('sched_generations', 150);
+  const [crossoverRate, setCrossoverRate] = usePersistedState('sched_crossoverRate', 0.85);
+  const [mutationRate, setMutationRate] = usePersistedState('sched_mutationRate', 0.05);
+
+  const [weightLatency, setWeightLatency] = usePersistedState('sched_weightLatency', 0.4);
+  const [weightEnergy, setWeightEnergy] = usePersistedState('sched_weightEnergy', 0.3);
+  const [weightCost, setWeightCost] = usePersistedState('sched_weightCost', 0.3);
 
   // CA-NSGA-II enhanced settings
-  const [reuseFraction, setReuseFraction] = useState(0.3);
-  const [adaptiveMutationEnabled, setAdaptiveMutationEnabled] = useState(true);
-  const [minMutationRate, setMinMutationRate] = useState(0.01);
-  const [maxMutationRate, setMaxMutationRate] = useState(0.2);
+  const [reuseFraction, setReuseFraction] = usePersistedState('sched_reuseFraction', 0.3);
+  const [adaptiveMutationEnabled, setAdaptiveMutationEnabled] = usePersistedState('sched_adaptiveMutation', true);
+  const [minMutationRate, setMinMutationRate] = usePersistedState('sched_minMutationRate', 0.01);
+  const [maxMutationRate, setMaxMutationRate] = usePersistedState('sched_maxMutationRate', 0.2);
   // Dynamic scenario
-  const [scenario, setScenario] = useState('STATIC');
-  const [workloadSurgeCount, setWorkloadSurgeCount] = useState(20);
-  const [capacityScaleFactor, setCapacityScaleFactor] = useState(0.5);
-  const [failedServerIds, setFailedServerIds] = useState('');
+  const [scenario, setScenario] = usePersistedState('sched_scenario', 'STATIC');
+  const [workloadSurgeCount, setWorkloadSurgeCount] = usePersistedState('sched_workloadSurge', 20);
+  const [capacityScaleFactor, setCapacityScaleFactor] = usePersistedState('sched_capacityScale', 0.5);
+  const [failedServerIds, setFailedServerIds] = usePersistedState('sched_failedServerIds', '');
 
   const [loading, setLoading] = useState(false);
-  const [scheduleResponse, setScheduleResponse] = useState(null);
+  const [scheduleResponse, setScheduleResponse] = usePersistedState('sched_response', null);
   const [errorMsg, setErrorMsg] = useState(null);
 
   const handleRun = async () => {
@@ -41,6 +63,11 @@ export default function SchedulerView({ setActiveTab }) {
       };
       const res = await runScheduler(payload);
       setScheduleResponse(res.data);
+      notifySchedulerResultsChanged({
+        workloadVersion: res.data.workloadVersion,
+        serverVersion: res.data.serverVersion,
+        taskCount: res.data.taskCount,
+      });
     } catch (err) {
       console.error("Scheduler run error:", err);
       setErrorMsg(err.response?.data?.message || err.message || "Scheduler execution failed.");
@@ -199,7 +226,18 @@ export default function SchedulerView({ setActiveTab }) {
               </div>
             )}
 
-            <button onClick={handleRun} disabled={loading}
+            <div className="p-3 rounded-xl bg-[#FAF6F0] border border-[#E8DFD4] text-xs text-[#6B5C4F] flex flex-wrap items-center justify-between gap-2">
+              <span><strong>Workload:</strong> {envInfo.taskCount} tasks</span>
+              <span><strong>Edge:</strong> {envInfo.edgeCount} ({envInfo.totalEdgeCpu} GHz)</span>
+              <span><strong>Cloud:</strong> {envInfo.cloudCount}</span>
+            </div>
+            {envInfo.taskCount === 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-xs">
+                Workload is empty (0 tasks). Generate or upload tasks before executing.
+              </div>
+            )}
+
+            <button onClick={handleRun} disabled={loading || envInfo.taskCount === 0}
               className={`w-full py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 transition-all shadow-lg ${
                 loading ? 'bg-[#E8DFD4] text-[#8B7B6B] cursor-not-allowed' : 'bg-[#8B5E3C] hover:bg-[#A9754A] text-white shadow-[#8B5E3C]/20'
               }`}>
@@ -225,9 +263,18 @@ export default function SchedulerView({ setActiveTab }) {
           ) : (
             <div className="space-y-6">
               <div className="glass-panel p-5 rounded-2xl border border-[#8B5E3C]/20">
-                <div className="flex items-center justify-between border-b border-[#E8DFD4] pb-3 mb-4">
-                  <div className="flex items-center gap-2 text-[#6B8E5A] font-bold text-sm">
+                <div className="flex items-center justify-between border-b border-[#E8DFD4] pb-3 mb-4 flex-wrap gap-2">
+                  <div className="flex items-center gap-2 text-[#6B8E5A] font-bold text-sm flex-wrap">
                     <CheckCircle2 className="w-5 h-5" /> Optimization Completed Successfully
+                    {workloadMetadata && scheduleResponse.workloadVersion != null && (
+                      scheduleResponse.workloadVersion !== workloadMetadata.workloadVersion ||
+                      scheduleResponse.serverVersion !== workloadMetadata.serverVersion ||
+                      (scheduleResponse.taskCount != null && scheduleResponse.taskCount !== workloadMetadata.taskCount)
+                    ) && (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        Outdated – Workload Changed
+                      </span>
+                    )}
                   </div>
                   <div className="text-xs font-mono bg-[#8B5E3C]/10 text-[#8B5E3C] px-3 py-1 rounded-full border border-[#8B5E3C]/30 flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5" /> Wall-clock: {scheduleResponse.executionTimeMs} ms

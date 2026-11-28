@@ -31,6 +31,8 @@ public class EvaluationService {
     private final SchedulerService schedulerService;
 
     private final TaskService taskService;
+    private final EdgeServerService edgeServerService;
+    private final CloudServerService cloudServerService;
     private final FitnessEvaluator fitnessEvaluator;
     private final NSGA2Optimizer nsga2Optimizer;
     private final RandomScheduler randomScheduler;
@@ -138,7 +140,10 @@ public class EvaluationService {
         ));
 
         long totalBenchTime = System.currentTimeMillis() - startBench;
-        return new ComparisonResponse(metricsList, totalBenchTime, tasks.size(), servers.size());
+        ComparisonResponse compResp = new ComparisonResponse(metricsList, totalBenchTime, tasks.size(), servers.size());
+        compResp.setWorkloadVersion(taskService.getWorkloadVersion());
+        compResp.setServerVersion(edgeServerService.getServerVersion() + cloudServerService.getServerVersion());
+        return compResp;
     }
 
     public WorkloadBenchmarkResponse runWorkloadBenchmark() {
@@ -296,7 +301,7 @@ public class EvaluationService {
 
         long totalBenchTime = System.currentTimeMillis() - startBench;
         String scenarioName = request.getScenario() != null ? request.getScenario().toUpperCase() : "STATIC";
-        return new StandardVsEnhancedResponse(
+        StandardVsEnhancedResponse resp = new StandardVsEnhancedResponse(
                 stdMetrics, enhMetrics, diagnostics,
                 toDTOs(stdFront, tasks, servers),
                 toDTOs(enhanced.getParetoFront(), tasks, servers),
@@ -304,6 +309,9 @@ public class EvaluationService {
                 totalBenchTime, tasks.size(), servers.size(),
                 scenarioName + " — " + scenario.getDescription()
                         + " (base optimisation " + baseTime + " ms)");
+        resp.setWorkloadVersion(taskService.getWorkloadVersion());
+        resp.setServerVersion(edgeServerService.getServerVersion() + cloudServerService.getServerVersion());
+        return resp;
     }
 
     private List<ChromosomeDTO> toDTOs(List<Chromosome> front, List<Task> tasks, List<ServerWrapper> servers) {

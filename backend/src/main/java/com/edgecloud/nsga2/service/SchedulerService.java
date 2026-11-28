@@ -184,6 +184,10 @@ public class SchedulerService {
                 recommendedSolution.getAverageUtilization(),
                 paretoDTOs
         );
+        response.setWorkloadVersion(taskService.getWorkloadVersion());
+        response.setServerVersion(edgeServerService.getServerVersion() + cloudServerService.getServerVersion());
+        response.setTaskCount(baseTasks.size());
+        response.setServerCount(baseServers.size());
 
         if (enhancedResult != null) {
             response.setChangeSeverity(enhancedResult.getChangeSeverity().name());

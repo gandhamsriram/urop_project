@@ -28,6 +28,10 @@ public class ScheduleResponse {
     private double loadImbalance;
     private double diversityScore;
     private double mutationRateUsed;
+    private long workloadVersion;
+    private long serverVersion;
+    private int taskCount;
+    private int serverCount;
 
     public ScheduleResponse(String algorithm, List<AllocationResult> results, long executionTimeMs,
                             double totalLatency, double totalEnergy, double totalCost,

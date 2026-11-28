@@ -13,4 +13,13 @@ public class ComparisonResponse {
     private long totalBenchmarkTimeMs;
     private int taskCount;
     private int serverCount;
+    private long workloadVersion;
+    private long serverVersion;
+
+    public ComparisonResponse(List<AlgorithmMetricDTO> metrics, long totalBenchmarkTimeMs, int taskCount, int serverCount) {
+        this.metrics = metrics;
+        this.totalBenchmarkTimeMs = totalBenchmarkTimeMs;
+        this.taskCount = taskCount;
+        this.serverCount = serverCount;
+    }
 }

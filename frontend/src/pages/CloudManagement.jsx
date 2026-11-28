@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, Plus, Trash2, Edit3, Save, X, DollarSign } from 'lucide-react';
 import { getCloudServers, createCloudServer, updateCloudServer, deleteCloudServer } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function CloudManagement() {
+  const { notifyCloudServersChanged } = useDataSync();
   const [servers, setServers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -75,6 +77,7 @@ export default function CloudManagement() {
       }
       setShowModal(false);
       loadServers();
+      notifyCloudServersChanged();
     } catch (err) {
       console.error("Failed to save cloud server", err);
     }
@@ -85,6 +88,7 @@ export default function CloudManagement() {
       try {
         await deleteCloudServer(id);
         loadServers();
+        notifyCloudServersChanged();
       } catch (err) {
         console.error("Failed to delete cloud server", err);
       }

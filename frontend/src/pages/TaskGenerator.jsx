@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Cpu, RefreshCw, Trash2, Search, FileSpreadsheet, Zap, Filter, Smartphone, Clock } from 'lucide-react';
 import { getTasks, generateTasks, uploadTasksCsv, clearTasks } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 const POLL_INTERVAL_MS = 3000;
 const HIGHLIGHT_DURATION_MS = 4000;
@@ -23,12 +24,14 @@ function deduplicateTasks(list) {
 }
 
 export default function TaskGenerator() {
+  const { notifyTasksChanged, notifyDevicesChanged } = useDataSync();
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [autoRefreshActive, setAutoRefreshActive] = useState(true);
-  const [customCount, setCustomCount] = useState(50);
+  const [customCount, setCustomCount] = useState('50');
+  const [customError, setCustomError] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sourceFilter, setSourceFilter] = useState('ALL');
   const [dragOver, setDragOver] = useState(false);
@@ -74,6 +77,9 @@ export default function TaskGenerator() {
   const applyFetchedTasks = useCallback((rawList, { detectNew = true } = {}) => {
     const uniqueTasks = deduplicateTasks(rawList);
     const nextIds = new Set(uniqueTasks.map(getTaskKey));
+    const prevKnownCount = knownIdsRef.current.size;
+    let externalChangeDetected = false;
+    let hasNewPhoneTasks = false;
 
     if (detectNew && initialLoadDoneRef.current) {
       const newlyAdded = uniqueTasks.filter((t) => !knownIdsRef.current.has(getTaskKey(t)));
@@ -87,6 +93,10 @@ export default function TaskGenerator() {
         return false;
       });
 
+      if (newlyAdded.length > 0 || uniqueTasks.length !== prevKnownCount) {
+        externalChangeDetected = true;
+      }
+
       if (newlyAdded.length > 0) {
         const newKeys = newlyAdded.map(getTaskKey);
         setHighlightedIds((prev) => {
@@ -98,6 +108,7 @@ export default function TaskGenerator() {
       }
 
       if (newPhoneTasks.length > 0) {
+        hasNewPhoneTasks = true;
         showPhoneNotification(newPhoneTasks);
       }
     } else {
@@ -113,7 +124,14 @@ export default function TaskGenerator() {
     initialLoadDoneRef.current = true;
     setTasks(uniqueTasks);
     setLastUpdated(new Date());
-  }, [scheduleHighlightClear, showPhoneNotification]);
+
+    if (externalChangeDetected) {
+      notifyTasksChanged();
+    }
+    if (hasNewPhoneTasks) {
+      notifyDevicesChanged();
+    }
+  }, [scheduleHighlightClear, showPhoneNotification, notifyTasksChanged, notifyDevicesChanged]);
 
   const fetchTasks = useCallback(async ({ showSpinner = false, isPoll = false } = {}) => {
     if (isPoll && (pollInFlightRef.current || mutationInFlightRef.current)) {
@@ -183,6 +201,7 @@ export default function TaskGenerator() {
       setHighlightedIds(new Set());
       setPhoneNotification(null);
       applyFetchedTasks(res.data, { detectNew: false });
+      notifyTasksChanged();
     } catch (err) {
       console.error("Failed to generate tasks", err);
     } finally {
@@ -204,6 +223,7 @@ export default function TaskGenerator() {
       setHighlightedIds(new Set());
       setPhoneNotification(null);
       applyFetchedTasks(res.data, { detectNew: false });
+      notifyTasksChanged();
     } catch (err) {
       console.error("Failed to upload tasks CSV", err);
       alert("Failed to parse CSV file. Ensure CSV has proper headers.");
@@ -224,6 +244,7 @@ export default function TaskGenerator() {
         setHighlightedIds(new Set());
         setPhoneNotification(null);
         applyFetchedTasks([], { detectNew: false });
+        notifyTasksChanged();
       } catch (err) {
         console.error("Failed to clear tasks", err);
       } finally {
@@ -300,11 +321,23 @@ export default function TaskGenerator() {
                 min="1"
                 max="10000"
                 value={customCount}
-                onChange={(e) => setCustomCount(parseInt(e.target.value) || 50)}
+                onChange={(e) => {
+                  setCustomCount(e.target.value);
+                  if (customError) setCustomError(null);
+                }}
                 className="px-3 py-2 rounded-xl bg-[#FAF6F0] border border-[#E8DFD4] text-[#3D2C1F] w-28 text-sm focus:outline-none focus:border-[#8B5E3C]"
               />
               <button
-                onClick={() => handleGenerate('CUSTOM', customCount)}
+                onClick={() => {
+                  const trimmed = String(customCount).trim();
+                  const parsed = Number(trimmed);
+                  if (!trimmed || !Number.isInteger(parsed) || parsed < 1 || parsed > 10000) {
+                    setCustomError('Enter a whole number between 1 and 10,000.');
+                    return;
+                  }
+                  setCustomError(null);
+                  handleGenerate('CUSTOM', parsed);
+                }}
                 className="px-4 py-2 rounded-xl bg-[#8B5E3C] hover:bg-[#A9754A] text-white font-bold text-xs transition-all flex items-center gap-1"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Generate
@@ -316,6 +349,9 @@ export default function TaskGenerator() {
                 <Trash2 className="w-3.5 h-3.5" /> Clear All
               </button>
             </div>
+            {customError && (
+              <p className="text-xs text-red-500 font-medium">{customError}</p>
+            )}
           </div>
 
         </div>

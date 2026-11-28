@@ -2,7 +2,10 @@ package com.edgecloud.nsga2.controller;
 
 import com.edgecloud.nsga2.dto.LiveCaptureRequest;
 import com.edgecloud.nsga2.dto.TaskGenerationRequest;
+import com.edgecloud.nsga2.dto.WorkloadMetadataDTO;
 import com.edgecloud.nsga2.model.Task;
+import com.edgecloud.nsga2.service.CloudServerService;
+import com.edgecloud.nsga2.service.EdgeServerService;
 import com.edgecloud.nsga2.service.TaskService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -16,6 +19,25 @@ import java.util.List;
 public class TaskController {
 
     private final TaskService taskService;
+    private final EdgeServerService edgeServerService;
+    private final CloudServerService cloudServerService;
+
+    @GetMapping("/metadata")
+    public ResponseEntity<WorkloadMetadataDTO> getWorkloadMetadata() {
+        long taskCount = taskService.getTaskCount();
+        long edgeCount = edgeServerService.getCount();
+        long cloudCount = cloudServerService.getCount();
+        long combinedServerVersion = edgeServerService.getServerVersion() + cloudServerService.getServerVersion();
+        return ResponseEntity.ok(new WorkloadMetadataDTO(
+                taskCount,
+                taskService.getWorkloadVersion(),
+                edgeCount,
+                cloudCount,
+                edgeCount + cloudCount,
+                combinedServerVersion,
+                System.currentTimeMillis()
+        ));
+    }
 
     @GetMapping
     public ResponseEntity<List<Task>> getAllTasks() {

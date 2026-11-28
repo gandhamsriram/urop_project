@@ -16,6 +16,7 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 @Service
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 public class TaskService {
 
     private final TaskRepository taskRepository;
+    private final AtomicLong workloadVersion = new AtomicLong(1L);
 
     /** Lazy to avoid circular dependency: DeviceService → (none), TaskService → DeviceService */
     @Lazy
@@ -79,7 +81,9 @@ public class TaskService {
             tasks.add(task);
         }
 
-        return taskRepository.saveAll(tasks);
+        List<Task> saved = taskRepository.saveAll(tasks);
+        workloadVersion.incrementAndGet();
+        return saved;
     }
 
     public List<Task> uploadTasksFromCsv(MultipartFile file) {
@@ -124,7 +128,9 @@ public class TaskService {
             if (tasks.isEmpty()) {
                 throw new IllegalArgumentException("No valid task records found in CSV file.");
             }
-            return taskRepository.saveAll(tasks);
+            List<Task> saved = taskRepository.saveAll(tasks);
+            workloadVersion.incrementAndGet();
+            return saved;
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse CSV file: " + e.getMessage(), e);
         }
@@ -182,6 +188,7 @@ public class TaskService {
         );
 
         Task saved = taskRepository.save(task);
+        workloadVersion.incrementAndGet();
         // Update the device's task count in the ConnectedDevice collection
         if (request.getDeviceId() != null && !request.getDeviceId().isBlank()) {
             try {
@@ -216,5 +223,14 @@ public class TaskService {
 
     public void clearAllTasks() {
         taskRepository.deleteAll();
+        workloadVersion.incrementAndGet();
+    }
+
+    public long getWorkloadVersion() {
+        return workloadVersion.get();
+    }
+
+    public long getTaskCount() {
+        return taskRepository.count();
     }
 }

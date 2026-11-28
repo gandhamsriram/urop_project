@@ -1,22 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FlaskConical, Play, Activity, Award, GitCompare } from 'lucide-react';
 import {
   ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
-import { compareStandardVsEnhanced } from '../api/client';
+import { compareStandardVsEnhanced, getTasks, getEdgeServers, getCloudServers } from '../api/client';
+import usePersistedState from '../hooks/usePersistedState';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function EnhancedLab() {
-  const [popSize, setPopSize] = useState(100);
-  const [generations, setGenerations] = useState(150);
-  const [reuseFraction, setReuseFraction] = useState(0.3);
-  const [adaptiveMutationEnabled, setAdaptiveMutationEnabled] = useState(true);
-  const [scenario, setScenario] = useState('EDGE_FAILURE');
-  const [workloadSurgeCount, setWorkloadSurgeCount] = useState(20);
-  const [capacityScaleFactor, setCapacityScaleFactor] = useState(0.5);
-  const [failedServerIds, setFailedServerIds] = useState('');
+  const { tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata } = useDataSync();
+  const [envInfo, setEnvInfo] = useState({ taskCount: 0, serverCount: 0 });
+  const envSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (workloadMetadata) {
+      setEnvInfo({ taskCount: workloadMetadata.taskCount, serverCount: workloadMetadata.serverCount });
+      return;
+    }
+    const seq = ++envSeqRef.current;
+    Promise.allSettled([getTasks(), getEdgeServers(), getCloudServers()]).then(([tRes, eRes, cRes]) => {
+      if (seq !== envSeqRef.current) return;
+      const tasks = tRes.status === 'fulfilled' ? tRes.value.data : [];
+      const edges = eRes.status === 'fulfilled' ? eRes.value.data : [];
+      const clouds = cRes.status === 'fulfilled' ? cRes.value.data : [];
+      setEnvInfo({ taskCount: tasks.length, serverCount: edges.length + clouds.length });
+    });
+  }, [tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata]);
+  const [popSize, setPopSize] = usePersistedState('elab_popSize', 100);
+  const [generations, setGenerations] = usePersistedState('elab_generations', 150);
+  const [reuseFraction, setReuseFraction] = usePersistedState('elab_reuseFraction', 0.3);
+  const [adaptiveMutationEnabled, setAdaptiveMutationEnabled] = usePersistedState('elab_adaptiveMutation', true);
+  const [scenario, setScenario] = usePersistedState('elab_scenario', 'EDGE_FAILURE');
+  const [workloadSurgeCount, setWorkloadSurgeCount] = usePersistedState('elab_workloadSurge', 20);
+  const [capacityScaleFactor, setCapacityScaleFactor] = usePersistedState('elab_capacityScale', 0.5);
+  const [failedServerIds, setFailedServerIds] = usePersistedState('elab_failedServerIds', '');
 
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = usePersistedState('elab_result', null);
   const [errorMsg, setErrorMsg] = useState(null);
 
   const handleRun = async () => {
@@ -53,6 +73,7 @@ export default function EnhancedLab() {
         <p className="text-[#8B7B6B] text-sm mt-1">
           Both algorithms run on the same workload, resources, constraints and evaluation budget.
           Standard NSGA-II re-optimises from a cold start; CA-NSGA-II warm-starts from the pre-change solution with feasibility repair and adaptive mutation.
+          <span className="ml-2 text-xs font-mono text-[#6B5C4F]">({envInfo.taskCount} tasks, {envInfo.serverCount} servers)</span>
         </p>
       </div>
 
@@ -129,9 +150,21 @@ export default function EnhancedLab() {
             <>
               <div className="glass-panel p-5 rounded-2xl space-y-3">
                 <div className="flex items-center justify-between border-b border-[#E8DFD4] pb-3 flex-wrap gap-2">
-                  <h3 className="text-lg font-bold text-[#3D2C1F] flex items-center gap-2">
-                    <Award className="w-5 h-5 text-[#C4956A]" /> Head-to-Head Results
-                  </h3>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-bold text-[#3D2C1F] flex items-center gap-2">
+                      <Award className="w-5 h-5 text-[#C4956A]" /> Head-to-Head Results
+                    </h3>
+                    {workloadMetadata && result.workloadVersion != null && (
+                      result.workloadVersion !== workloadMetadata.workloadVersion ||
+                      result.serverVersion !== workloadMetadata.serverVersion ||
+                      result.taskCount !== workloadMetadata.taskCount ||
+                      result.serverCount !== workloadMetadata.serverCount
+                    ) && (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        Outdated – Workload Changed
+                      </span>
+                    )}
+                  </div>
                   <span className="text-xs font-mono text-[#8B7B6B]">Total: {result.totalBenchmarkTimeMs} ms · {result.taskCount} tasks · {result.serverCount} servers</span>
                 </div>
                 <div className="text-xs text-[#6B5C4F] bg-[#F5EFE6] rounded-lg px-3 py-2 border border-[#E8DFD4]">{result.scenario}</div>

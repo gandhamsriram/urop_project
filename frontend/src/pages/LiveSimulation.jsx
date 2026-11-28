@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Radio, Play, Pause, RotateCcw, Server, Cloud, Cpu, Clock, Zap, DollarSign, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { runScheduler, getEdgeServers, getCloudServers, getTasks } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 const SPEED_OPTIONS = [
   { label: 'Slow', ms: 500 },
@@ -9,6 +10,7 @@ const SPEED_OPTIONS = [
 ];
 
 export default function LiveSimulation({ setActiveTab }) {
+  const { tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata, notifySchedulerResultsChanged } = useDataSync();
   const [algorithm, setAlgorithm] = useState('NSGA_II');
   const [speed, setSpeed] = useState(1); // index into SPEED_OPTIONS
   const [simState, setSimState] = useState('idle'); // idle | running | paused | done
@@ -25,18 +27,21 @@ export default function LiveSimulation({ setActiveTab }) {
 
   const intervalRef = useRef(null);
   const logEndRef = useRef(null);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => {
     loadInfrastructure();
-  }, []);
+  }, [tasksVersion, edgeServersVersion, cloudServersVersion]);
 
   useEffect(() => {
     if (logEndRef.current) logEndRef.current.scrollIntoView({ behavior: 'smooth' });
   }, [log]);
 
   const loadInfrastructure = async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const [eRes, cRes, tRes] = await Promise.all([getEdgeServers(), getCloudServers(), getTasks()]);
+      if (seq !== fetchSeqRef.current) return;
       setEdgeServers(eRes.data);
       setCloudServers(cRes.data);
       setTasks(tRes.data);
@@ -55,6 +60,11 @@ export default function LiveSimulation({ setActiveTab }) {
     try {
       const payload = { algorithm, popSize: 100, generations: 150, crossoverRate: 0.85, mutationRate: 0.05, weightLatency: 0.4, weightEnergy: 0.3, weightCost: 0.3, seed: 42 };
       const res = await runScheduler(payload);
+      notifySchedulerResultsChanged({
+        workloadVersion: res.data.workloadVersion,
+        serverVersion: res.data.serverVersion,
+        taskCount: res.data.taskCount,
+      });
       const results = res.data.results || [];
       setAllResults(results);
       setSummaryData({
@@ -63,6 +73,8 @@ export default function LiveSimulation({ setActiveTab }) {
         totalCost: res.data.totalCost,
         avgUtil: res.data.averageUtilization,
         execMs: res.data.executionTimeMs,
+        workloadVersion: res.data.workloadVersion,
+        serverVersion: res.data.serverVersion,
       });
       // Start ticking
       beginTicking(results, 0);
@@ -333,8 +345,16 @@ export default function LiveSimulation({ setActiveTab }) {
       {/* Final Summary (shown when done) */}
       {simState === 'done' && summaryData && (
         <div className="glass-panel p-6 rounded-2xl border border-[#6B8E5A]/30">
-          <div className="flex items-center gap-2 text-[#6B8E5A] font-bold text-sm mb-4">
+          <div className="flex items-center gap-2 text-[#6B8E5A] font-bold text-sm mb-4 flex-wrap">
             <CheckCircle2 className="w-5 h-5" /> Simulation Complete — {allocatedResults.length} Tasks Allocated
+            {workloadMetadata && summaryData.workloadVersion != null && (
+              summaryData.workloadVersion !== workloadMetadata.workloadVersion ||
+              summaryData.serverVersion !== workloadMetadata.serverVersion
+            ) && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                Outdated – Workload Changed
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
             <div className="glass-card p-3 rounded-xl text-center">

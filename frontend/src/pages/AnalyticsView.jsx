@@ -1,19 +1,36 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BarChart3, Download, ScatterChart as ScatterIcon, PieChart as PieIcon, Cpu, RefreshCw } from 'lucide-react';
 import { ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { getLatestResults } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function AnalyticsView() {
+  const { schedulerResultsVersion, workloadMetadata, lastSchedulerRunMeta } = useDataSync();
   const [allocations, setAllocations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const fetchSeqRef = useRef(0);
 
   useEffect(() => { loadAnalyticsData(); }, []);
 
+  // Reload when scheduler results change on another page
+  useEffect(() => {
+    if (schedulerResultsVersion > 0) {
+      loadAnalyticsData();
+    }
+  }, [schedulerResultsVersion]);
+
   const loadAnalyticsData = async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
-    try { const res = await getLatestResults(); setAllocations(res.data); }
+    try {
+      const res = await getLatestResults();
+      if (seq !== fetchSeqRef.current) return;
+      setAllocations(res.data);
+    }
     catch (err) { console.error("Failed to load analytics data", err); }
-    finally { setLoading(false); }
+    finally {
+      if (seq === fetchSeqRef.current) setLoading(false);
+    }
   };
 
   const exportAsCsv = () => {
@@ -54,8 +71,18 @@ export default function AnalyticsView() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel p-6 rounded-2xl">
         <div>
-          <h2 className="text-2xl font-bold text-[#3D2C1F] flex items-center gap-2">
+          <h2 className="text-2xl font-bold text-[#3D2C1F] flex items-center gap-2 flex-wrap">
             <BarChart3 className="w-6 h-6 text-[#8B5E3C]" /> Pareto Analytics & Visualizations
+            {allocations.length > 0 && workloadMetadata && (
+              (lastSchedulerRunMeta && (
+                lastSchedulerRunMeta.workloadVersion !== workloadMetadata.workloadVersion ||
+                lastSchedulerRunMeta.serverVersion !== workloadMetadata.serverVersion
+              )) || workloadMetadata.taskCount === 0
+            ) && (
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                Outdated – Workload Changed
+              </span>
+            )}
           </h2>
           <p className="text-[#8B7B6B] text-sm mt-1">2D Pareto Front projections, resource distribution metrics, and data export.</p>
         </div>

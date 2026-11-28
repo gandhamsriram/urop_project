@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Server, Plus, Trash2, Edit3, Save, X, HardDrive, Cpu, Wifi, Zap } from 'lucide-react';
 import { getEdgeServers, createEdgeServer, updateEdgeServer, deleteEdgeServer } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function EdgeManagement() {
+  const { notifyEdgeServersChanged } = useDataSync();
   const [servers, setServers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -72,6 +74,7 @@ export default function EdgeManagement() {
       }
       setShowModal(false);
       loadServers();
+      notifyEdgeServersChanged();
     } catch (err) {
       console.error("Failed to save edge server", err);
     }
@@ -82,6 +85,7 @@ export default function EdgeManagement() {
       try {
         await deleteEdgeServer(id);
         loadServers();
+        notifyEdgeServersChanged();
       } catch (err) {
         console.error("Failed to delete edge server", err);
       }

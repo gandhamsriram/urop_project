@@ -8,12 +8,14 @@ import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
 public class CloudServerService {
 
     private final CloudServerRepository cloudServerRepository;
+    private final AtomicLong serverVersion = new AtomicLong(1L);
 
     @PostConstruct
     public void initDefaultServers() {
@@ -33,15 +35,28 @@ public class CloudServerService {
     }
 
     public CloudServer saveCloudServer(CloudServer server) {
-        return cloudServerRepository.save(server);
+        CloudServer saved = cloudServerRepository.save(server);
+        serverVersion.incrementAndGet();
+        return saved;
     }
 
     public CloudServer updateCloudServer(String id, CloudServer updatedServer) {
         updatedServer.setId(id);
-        return cloudServerRepository.save(updatedServer);
+        CloudServer saved = cloudServerRepository.save(updatedServer);
+        serverVersion.incrementAndGet();
+        return saved;
     }
 
     public void deleteCloudServer(String id) {
         cloudServerRepository.deleteById(id);
+        serverVersion.incrementAndGet();
+    }
+
+    public long getServerVersion() {
+        return serverVersion.get();
+    }
+
+    public long getCount() {
+        return cloudServerRepository.count();
     }
 }

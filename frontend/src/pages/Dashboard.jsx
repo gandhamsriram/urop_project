@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { 
   Server, 
   Cloud, 
@@ -17,6 +17,7 @@ import {
   Activity
 } from 'lucide-react';
 import { getEdgeServers, getCloudServers, getTasks, getLatestResults, getDevices } from '../api/client';
+import { useDataSync } from '../context/DataSyncContext';
 
 /** Format epoch-ms as a friendly relative time string */
 function timeAgo(ts) {
@@ -40,6 +41,7 @@ function StatusDot({ status }) {
 }
 
 export default function Dashboard({ setActiveTab }) {
+  const { tasksVersion, edgeServersVersion, cloudServersVersion, schedulerResultsVersion, devicesVersion } = useDataSync();
   const [stats, setStats] = useState({
     edgeCount: 0,
     cloudCount: 0,
@@ -55,8 +57,11 @@ export default function Dashboard({ setActiveTab }) {
   const [loading, setLoading] = useState(true);
   const [deviceRefreshing, setDeviceRefreshing] = useState(false);
   const [lastDeviceRefresh, setLastDeviceRefresh] = useState(null);
+  const deviceMonitorRef = useRef(null);
+  const fetchSeqRef = useRef(0);
 
   const fetchDashboardData = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       const [edgeRes, cloudRes, taskRes, resultRes, deviceRes] = await Promise.allSettled([
@@ -66,6 +71,8 @@ export default function Dashboard({ setActiveTab }) {
         getLatestResults(),
         getDevices()
       ]);
+
+      if (seq !== fetchSeqRef.current) return;
 
       const edgeList = edgeRes.status === 'fulfilled' ? edgeRes.value.data : [];
       const cloudList = cloudRes.status === 'fulfilled' ? cloudRes.value.data : [];
@@ -124,9 +131,27 @@ export default function Dashboard({ setActiveTab }) {
     return () => clearInterval(interval);
   }, [fetchDashboardData, refreshDevices]);
 
+  // Re-fetch when other pages mutate data
+  useEffect(() => {
+    if (tasksVersion > 0 || edgeServersVersion > 0 || cloudServersVersion > 0 || schedulerResultsVersion > 0 || devicesVersion > 0) {
+      fetchDashboardData();
+    }
+  }, [tasksVersion, edgeServersVersion, cloudServersVersion, schedulerResultsVersion, devicesVersion, fetchDashboardData]);
+
   const edgeAssigned = stats.allocations.filter(r => r.serverType === 'EDGE').length;
   const cloudAssigned = stats.allocations.filter(r => r.serverType === 'CLOUD').length;
   const connectedDevices = devices.filter(d => d.status === 'connected');
+
+  const handleCardKeyDown = (e, action) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      action();
+    }
+  };
+
+  const scrollToDeviceMonitor = () => {
+    deviceMonitorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
     <div className="space-y-6">
@@ -163,7 +188,13 @@ export default function Dashboard({ setActiveTab }) {
       {/* Primary Metrics Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         
-        <div className="glass-card p-5 rounded-xl">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveTab('tasks')}
+          onKeyDown={(e) => handleCardKeyDown(e, () => setActiveTab('tasks'))}
+          className="glass-card p-5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C]/40"
+        >
           <div className="flex items-center justify-between text-[#8B7B6B] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">IoT Tasks</span>
             <Cpu className="w-5 h-5 text-[#8B5E3C]" />
@@ -172,7 +203,13 @@ export default function Dashboard({ setActiveTab }) {
           <div className="text-xs text-[#8B7B6B] mt-1">Generated / Uploaded</div>
         </div>
 
-        <div className="glass-card p-5 rounded-xl">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveTab('edge')}
+          onKeyDown={(e) => handleCardKeyDown(e, () => setActiveTab('edge'))}
+          className="glass-card p-5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C]/40"
+        >
           <div className="flex items-center justify-between text-[#8B7B6B] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">Edge Servers</span>
             <Server className="w-5 h-5 text-[#6B8E5A]" />
@@ -181,7 +218,13 @@ export default function Dashboard({ setActiveTab }) {
           <div className="text-xs text-[#8B7B6B] mt-1">Low-latency Nodes</div>
         </div>
 
-        <div className="glass-card p-5 rounded-xl">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveTab('cloud')}
+          onKeyDown={(e) => handleCardKeyDown(e, () => setActiveTab('cloud'))}
+          className="glass-card p-5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C]/40"
+        >
           <div className="flex items-center justify-between text-[#8B7B6B] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">Cloud Servers</span>
             <Cloud className="w-5 h-5 text-[#A9754A]" />
@@ -190,7 +233,13 @@ export default function Dashboard({ setActiveTab }) {
           <div className="text-xs text-[#8B7B6B] mt-1">High-capacity Compute</div>
         </div>
 
-        <div className="glass-card p-5 rounded-xl">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setActiveTab('scheduler')}
+          onKeyDown={(e) => handleCardKeyDown(e, () => setActiveTab('scheduler'))}
+          className="glass-card p-5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C]/40"
+        >
           <div className="flex items-center justify-between text-[#8B7B6B] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">Scheduler Runtime</span>
             <Clock className="w-5 h-5 text-[#7B6B5A]" />
@@ -200,12 +249,22 @@ export default function Dashboard({ setActiveTab }) {
         </div>
 
         {/* Connected Devices Card — upgraded */}
-        <div className="glass-card p-5 rounded-xl">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={scrollToDeviceMonitor}
+          onKeyDown={(e) => handleCardKeyDown(e, scrollToDeviceMonitor)}
+          className="glass-card p-5 rounded-xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8B5E3C]/40"
+        >
           <div className="flex items-center justify-between text-[#8B7B6B] mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider">Connected Devices</span>
             <div className="flex items-center gap-1.5">
               <button
-                onClick={refreshDevices}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  refreshDevices();
+                }}
                 title="Refresh devices"
                 className="p-1 rounded-lg hover:bg-[#F5EFE6] transition-colors"
               >
@@ -266,7 +325,7 @@ export default function Dashboard({ setActiveTab }) {
       </div>
 
       {/* Connected Devices Detail Panel */}
-      <div className="glass-panel p-6 rounded-2xl">
+      <div ref={deviceMonitorRef} className="glass-panel p-6 rounded-2xl scroll-mt-24">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-[#3D2C1F] flex items-center gap-2">
             <Activity className="w-5 h-5 text-[#8B5E3C]" /> Mobile Device Monitor

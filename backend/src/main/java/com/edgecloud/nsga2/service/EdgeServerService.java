@@ -8,12 +8,14 @@ import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
 public class EdgeServerService {
 
     private final EdgeServerRepository edgeServerRepository;
+    private final AtomicLong serverVersion = new AtomicLong(1L);
 
     @PostConstruct
     public void initDefaultServers() {
@@ -34,15 +36,28 @@ public class EdgeServerService {
     }
 
     public EdgeServer saveEdgeServer(EdgeServer server) {
-        return edgeServerRepository.save(server);
+        EdgeServer saved = edgeServerRepository.save(server);
+        serverVersion.incrementAndGet();
+        return saved;
     }
 
     public EdgeServer updateEdgeServer(String id, EdgeServer updatedServer) {
         updatedServer.setId(id);
-        return edgeServerRepository.save(updatedServer);
+        EdgeServer saved = edgeServerRepository.save(updatedServer);
+        serverVersion.incrementAndGet();
+        return saved;
     }
 
     public void deleteEdgeServer(String id) {
         edgeServerRepository.deleteById(id);
+        serverVersion.incrementAndGet();
+    }
+
+    public long getServerVersion() {
+        return serverVersion.get();
+    }
+
+    public long getCount() {
+        return edgeServerRepository.count();
     }
 }

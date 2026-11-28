@@ -23,6 +23,7 @@ export const deleteCloudServer = (id) => api.delete(`/servers/cloud/${id}`);
 
 // Task API
 export const getTasks = () => api.get('/tasks');
+export const getWorkloadMetadata = () => api.get('/tasks/metadata');
 export const generateTasks = (data) => api.post('/tasks/generate', data);
 export const uploadTasksCsv = (formData) => api.post('/tasks/upload', formData, {
   headers: { 'Content-Type': 'multipart/form-data' }

@@ -1,12 +1,44 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GitCompare, Play, Award, Clock, Activity, Zap } from 'lucide-react';
-import { compareAlgorithms, runWorkloadBenchmark } from '../api/client';
+import { compareAlgorithms, runWorkloadBenchmark, getTasks, getEdgeServers, getCloudServers } from '../api/client';
+import usePersistedState from '../hooks/usePersistedState';
+import { useDataSync } from '../context/DataSyncContext';
 
 export default function ComparisonView() {
+  const { tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata, notifyTasksChanged } = useDataSync();
   const [loadingComp, setLoadingComp] = useState(false);
   const [loadingWorkload, setLoadingWorkload] = useState(false);
-  const [comparisonData, setComparisonData] = useState(null);
-  const [workloadData, setWorkloadData] = useState(null);
+  const [comparisonData, setComparisonData] = usePersistedState('comp_data', null);
+  const [workloadData, setWorkloadData] = usePersistedState('comp_workload', null);
+  const [envInfo, setEnvInfo] = useState({ taskCount: 0, serverCount: 0 });
+  const envSeqRef = useRef(0);
+
+  useEffect(() => {
+    if (workloadMetadata) {
+      setEnvInfo({ taskCount: workloadMetadata.taskCount, serverCount: workloadMetadata.serverCount });
+      return;
+    }
+    const seq = ++envSeqRef.current;
+    Promise.allSettled([getTasks(), getEdgeServers(), getCloudServers()]).then(([tRes, eRes, cRes]) => {
+      if (seq !== envSeqRef.current) return;
+      const tasks = tRes.status === 'fulfilled' ? tRes.value.data : [];
+      const edges = eRes.status === 'fulfilled' ? eRes.value.data : [];
+      const clouds = cRes.status === 'fulfilled' ? cRes.value.data : [];
+      setEnvInfo({ taskCount: tasks.length, serverCount: edges.length + clouds.length });
+    });
+  }, [tasksVersion, edgeServersVersion, cloudServersVersion, workloadMetadata]);
+
+  const activeTaskCount = workloadMetadata ? workloadMetadata.taskCount : envInfo.taskCount;
+  const activeServerCount = workloadMetadata ? workloadMetadata.serverCount : envInfo.serverCount;
+
+  const isComparisonOutdated = Boolean(
+    comparisonData && workloadMetadata && (
+      (comparisonData.workloadVersion != null && comparisonData.workloadVersion !== workloadMetadata.workloadVersion) ||
+      (comparisonData.serverVersion != null && comparisonData.serverVersion !== workloadMetadata.serverVersion) ||
+      comparisonData.taskCount !== workloadMetadata.taskCount ||
+      comparisonData.serverCount !== workloadMetadata.serverCount
+    )
+  );
 
   const handleRunComparison = async () => {
     setLoadingComp(true);
@@ -23,6 +55,7 @@ export default function ComparisonView() {
     try {
       const res = await runWorkloadBenchmark();
       setWorkloadData(res.data);
+      notifyTasksChanged();
     } catch (err) { console.error("Workload benchmark error:", err); }
     finally { setLoadingWorkload(false); }
   };
@@ -36,6 +69,7 @@ export default function ComparisonView() {
           </h2>
           <p className="text-[#8B7B6B] text-sm mt-1">
             Compare NSGA-II against Random, Round Robin, and Weighted Sum baselines using Hypervolume (HV) and Spacing (SP) metrics.
+            <span className="ml-2 text-xs font-mono text-[#6B5C4F]">(Active Workload: {activeTaskCount} tasks, {activeServerCount} servers)</span>
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -54,12 +88,26 @@ export default function ComparisonView() {
 
       {comparisonData && (
         <div className="glass-panel p-6 rounded-2xl space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E8DFD4] pb-3">
-            <h3 className="text-lg font-bold text-[#3D2C1F] flex items-center gap-2">
-              <Award className="w-5 h-5 text-[#C4956A]" /> Current Workload Metrics Comparison
-            </h3>
-            <span className="text-xs font-mono text-[#8B7B6B]">Total Benchmark Runtime: {comparisonData.totalBenchmarkTimeMs} ms</span>
+          <div className="flex items-center justify-between border-b border-[#E8DFD4] pb-3 flex-wrap gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-lg font-bold text-[#3D2C1F] flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#C4956A]" /> Current Workload Metrics Comparison
+              </h3>
+              {isComparisonOutdated && (
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                  Outdated – Workload Changed
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-mono text-[#8B7B6B]">
+              Run on {comparisonData.taskCount} tasks, {comparisonData.serverCount} servers · Total Benchmark Runtime: {comparisonData.totalBenchmarkTimeMs} ms
+            </span>
           </div>
+          {isComparisonOutdated && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+              These results were computed on <strong>{comparisonData.taskCount} tasks</strong> ({comparisonData.serverCount} servers). The active workload is now <strong>{activeTaskCount} tasks</strong> ({activeServerCount} servers). Click <strong>Run Side-by-Side Comparison</strong> to evaluate the latest workload.
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-[#6B5C4F]">
               <thead className="bg-[#F5EFE6] text-xs uppercase font-semibold text-[#8B7B6B] border-b border-[#E8DFD4]">
