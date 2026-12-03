@@ -1,9 +1,8 @@
 services:
-  # Spring Boot Backend (Docker)
+  # Unified Frontend + Backend Docker Service
   - type: web
-    name: edgecloud-nsga2-backend
+    name: edgecloud-nsga2
     runtime: docker
-    rootDir: backend
     dockerfilePath: ./Dockerfile
     plan: free
     healthCheckPath: /api/servers/edge
@@ -14,18 +13,3 @@ services:
         sync: false # Set to your MongoDB Atlas connection string (mongodb+srv://...)
       - key: SPRING_AUTOCONFIGURE_EXCLUDE
         value: de.flapdoodle.embed.mongo.spring.autoconfigure.EmbeddedMongoAutoConfiguration
-
-  # React + Vite Frontend (Static Site)
-  - type: web
-    name: edgecloud-nsga2-frontend
-    runtime: static
-    rootDir: frontend
-    buildCommand: npm install && npm run build
-    staticPublishPath: dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_BASE_URL
-        sync: false # Set to https://<your-backend-service>.onrender.com/api
