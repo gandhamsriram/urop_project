@@ -5,6 +5,7 @@ import org.apache.coyote.http11.Http11NioProtocol;
 import org.apache.tomcat.util.net.SSLHostConfig;
 import org.apache.tomcat.util.net.SSLHostConfigCertificate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.embedded.tomcat.TomcatServletWebServerFactory;
 import org.springframework.boot.web.server.WebServerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -25,6 +26,7 @@ import java.nio.file.Files;
  * desktop dashboard continue to work without any changes.
  */
 @Configuration
+@ConditionalOnProperty(name = "ssl.enabled", havingValue = "true", matchIfMissing = true)
 public class HttpsConnectorConfig {
 
     @Value("${ssl.https.port:8443}")
